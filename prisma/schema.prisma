@@ -1,0 +1,157 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User model for authentication and subscription management
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  company       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  // Stripe integration
+  stripeCustomerId String? @unique
+  subscriptionId   String? @unique
+  
+  // Subscription details
+  subscriptionStatus String @default("free") // free, active, past_due, canceled
+  subscriptionPlan   String @default("FREE") // FREE, PRO, ENTERPRISE
+  subscriptionEndDate DateTime?
+  
+  // Usage tracking
+  analysesCount     Int @default(0)
+  websitesCount     Int @default(0)
+  monitoringCount   Int @default(0)
+  
+  // Relations
+  customers     Customer[]
+  analyses      Analysis[]
+  monitoringItems MonitoringItem[]
+  performanceMetrics PerformanceMetric[]
+  
+  @@map("users")
+}
+
+// Customer model for managing client websites
+model Customer {
+  id          String   @id @default(cuid())
+  name        String
+  company     String
+  website     String
+  email       String?
+  phone       String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  // Relations
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analyses    Analysis[]
+  monitoringItems MonitoringItem[]
+  
+  @@map("customers")
+}
+
+// Analysis model for storing analysis results
+model Analysis {
+  id              String   @id @default(cuid())
+  url             String
+  customerName    String
+  customerCompany String
+  status          String   @default("pending") // pending, in-progress, completed, failed
+  score           Int?
+  recommendations Int?
+  resultText      String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  // Relations
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customerId      String?
+  customer        Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  
+  @@map("analyses")
+}
+
+// Monitoring model for tracking website performance
+model MonitoringItem {
+  id            String   @id @default(cuid())
+  website       String
+  customerName  String
+  customerCompany String
+  status        String   @default("active") // active, paused, error
+  score         Int?
+  lastCheck     DateTime @default(now())
+  nextCheck     DateTime
+  interval      String   @default("monthly") // monthly, quarterly, yearly
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  
+  // Relations
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customerId    String?
+  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  
+  @@map("monitoring_items")
+}
+
+// Performance metrics model
+model PerformanceMetric {
+  id          String   @id @default(cuid())
+  name        String
+  value       Float
+  unit        String
+  target      Float
+  trend       String   @default("stable") // up, down, stable
+  change      Float    @default(0)
+  status      String   @default("good") // excellent, good, warning, critical
+  timeframe   String   @default("7d") // 7d, 30d, 90d
+  createdAt   DateTime @default(now())
+  
+  // Relations
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("performance_metrics")
+}
+
+// Webhook events for Stripe integration
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  stripeId    String   @unique
+  type        String
+  status      String   @default("pending") // pending, processed, failed
+  data        String   // JSON string
+  processedAt DateTime?
+  createdAt   DateTime @default(now())
+  
+  @@map("webhook_events")
+}
+
+// API usage tracking
+model ApiUsage {
+  id          String   @id @default(cuid())
+  endpoint    String
+  method      String
+  statusCode  Int
+  responseTime Int     // in milliseconds
+  userId      String?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  
+  @@map("api_usage")
+}
